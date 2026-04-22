@@ -47,7 +47,8 @@ import {
 import { Skeleton } from './components/ui/skeleton';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || '';
-const MANIFEST_URL = `${BACKEND_URL}/api/manifest.json`;
+const MANIFEST_URL = `${BACKEND_URL}/manifest.json`;
+const MANIFEST_URL_DIRECT = `${BACKEND_URL}/api/manifest.json`;
 
 // Animation variants
 const fadeInUp = {
@@ -246,7 +247,7 @@ function App() {
                     asChild
                     className="bg-white/5 text-foreground hover:bg-white/10 border border-white/10 transition-colors duration-200"
                   >
-                    <a href={`${BACKEND_URL}/api/manifest.json`} target="_blank" rel="noopener noreferrer">
+                    <a href={MANIFEST_URL_DIRECT} target="_blank" rel="noopener noreferrer">
                       <ExternalLink className="w-4 h-4 mr-2" />
                       View Manifest
                     </a>
@@ -832,7 +833,7 @@ function App() {
               </div>
               <div className="flex items-center gap-4 text-xs text-muted-foreground">
                 <a
-                  href={`${BACKEND_URL}/api/manifest.json`}
+                  href={MANIFEST_URL_DIRECT}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-foreground/80 transition-colors duration-200"
