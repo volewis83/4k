@@ -47,7 +47,9 @@ import {
 import { Skeleton } from './components/ui/skeleton';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || '';
-const MANIFEST_URL = `${BACKEND_URL}/manifest.json`;
+// Use /api/ prefix for manifest URL - required for deployed environments
+// Stremio derives base URL from manifest location, so /api/stream/* and /api/catalog/* will auto-route
+const MANIFEST_URL = `${BACKEND_URL}/api/manifest.json`;
 const MANIFEST_URL_DIRECT = `${BACKEND_URL}/api/manifest.json`;
 
 // Animation variants
