@@ -31,7 +31,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Import services
-from services.providers import search_all_providers, search_torrentio
+from services.providers import search_all_providers, search_comet
 from services.realdebrid import check_token, resolve_magnet
 from services.cache import stream_cache
 from utils.filters import passes_quality_filter, score_release, get_quality_tags, format_size, has_atmos, is_4k
@@ -243,9 +243,12 @@ async def get_streams(stream_type: str, stream_id: str):
                     desc_parts.append(' | '.join(tags))
                 description = ' \u2022 '.join(desc_parts)
                 
-                # Try to resolve through Real-Debrid
+                # Use direct URL from Comet (already resolved via Real-Debrid)
+                # or fall back to our own Real-Debrid resolution
                 download_url = None
-                if r.info_hash:
+                if r.direct_url:
+                    download_url = r.direct_url
+                elif r.info_hash:
                     try:
                         download_url = await resolve_magnet(
                             info_hash=r.info_hash,
@@ -307,7 +310,7 @@ async def health_check():
         'status': 'healthy',
         'services': {
             'realdebrid': {'status': 'unknown', 'details': ''},
-            'torrentio': {'status': 'unknown', 'details': ''},
+            'comet': {'status': 'unknown', 'details': ''},
         },
         'addon': {
             'name': MANIFEST['name'],
@@ -339,23 +342,23 @@ async def health_check():
         }
         status['status'] = 'degraded'
     
-    # Check Torrentio (simple connectivity test)
+    # Check Comet (connectivity test)
     try:
         import httpx
         async with httpx.AsyncClient(timeout=10) as http_client:
-            resp = await http_client.get('https://torrentio.strem.fun/manifest.json')
+            resp = await http_client.get('https://comet.elfhosted.com/manifest.json')
             if resp.status_code == 200:
-                status['services']['torrentio'] = {
+                status['services']['comet'] = {
                     'status': 'healthy',
                     'details': 'Accessible',
                 }
             else:
-                status['services']['torrentio'] = {
+                status['services']['comet'] = {
                     'status': 'degraded',
-                    'details': f'HTTP {resp.status_code} (may be Cloudflare protected)',
+                    'details': f'HTTP {resp.status_code}',
                 }
     except Exception as e:
-        status['services']['torrentio'] = {
+        status['services']['comet'] = {
             'status': 'degraded',
             'details': f'Connectivity issue: {type(e).__name__}',
         }

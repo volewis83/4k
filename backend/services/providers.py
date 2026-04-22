@@ -1,18 +1,21 @@
 """Torrent/stream provider abstraction.
 
-Implements a provider interface with Torrentio as the real provider
+Implements a provider interface with Comet as the real provider
 and a mock provider for testing.
 """
 import logging
+import os
 import re
+import base64
+import json
 import httpx
 from typing import List, Optional
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
 
-TORRENTIO_BASE = 'https://torrentio.strem.fun'
-TORRENTIO_TIMEOUT = 15  # seconds
+COMET_BASE = 'https://comet.elfhosted.com'
+COMET_TIMEOUT = 30  # seconds (Comet can be slower as it searches multiple sources)
 
 
 @dataclass
@@ -29,83 +32,141 @@ class ProviderResult:
     season: Optional[int] = None
     episode: Optional[int] = None
     file_idx: Optional[int] = None
+    # Comet provides direct URLs via Real-Debrid
+    direct_url: str = ''
 
 
-def _parse_torrentio_title(raw_title: str) -> dict:
-    """Parse a Torrentio stream title line for metadata.
+def _build_comet_config() -> str:
+    """Build the Comet configuration token with Real-Debrid credentials.
     
-    Torrentio format is typically:
-    "[source] title\n size | seeders"
+    Returns a base64-encoded config string for the URL path.
     """
-    info = {
-        'source': '',
-        'title': raw_title,
-        'size': 0,
-        'seeders': 0,
+    rd_token = os.environ.get('REAL_DEBRID_TOKEN', '')
+    if not rd_token:
+        logger.error('REAL_DEBRID_TOKEN not set, Comet will not return debrid results')
+    
+    config = {
+        "maxResultsPerResolution": 10,
+        "maxSize": 0,
+        "cachedOnly": False,
+        "sortCachedUncachedTogether": False,
+        "removeTrash": True,
+        "resultFormat": ["all"],
+        "debridServices": [
+            {
+                "service": "realdebrid",
+                "apiKey": rd_token,
+            }
+        ],
+        "enableTorrent": False,
+        "deduplicateStreams": True,
+        "scrapeDebridAccountTorrents": False,
+        "debridStreamProxyPassword": "",
+        "languages": {
+            "required": [],
+            "allowed": [],
+            "exclude": [],
+            "preferred": ["en"]
+        },
+        "resolutions": {},  # Empty = all resolutions enabled
+        "options": {
+            "remove_ranks_under": 0,
+            "allow_english_in_languages": True,
+            "remove_unknown_languages": False
+        }
     }
     
-    lines = raw_title.split('\n')
-    if lines:
-        first_line = lines[0].strip()
-        # Extract source in brackets
-        bracket_match = re.match(r'\[?([^\]]+)\]?\s*(.*)', first_line)
-        if bracket_match:
-            info['source'] = bracket_match.group(1).strip()
-            info['title'] = bracket_match.group(2).strip() or first_line
-    
-    if len(lines) > 1:
-        meta_line = lines[-1].strip()
-        # Parse size like "15.2 GB" or "4.5GB" 
-        size_match = re.search(r'(\d+\.?\d*)\s*(GB|MB|TB)', meta_line, re.IGNORECASE)
-        if size_match:
-            size_val = float(size_match.group(1))
-            unit = size_match.group(2).upper()
-            if unit == 'TB':
-                info['size'] = int(size_val * 1024 ** 4)
-            elif unit == 'GB':
-                info['size'] = int(size_val * 1024 ** 3)
-            elif unit == 'MB':
-                info['size'] = int(size_val * 1024 ** 2)
-        
-        # Parse seeders
-        seed_match = re.search(r'(\d+)\s*(?:seeders?|seeds?|👤)', meta_line, re.IGNORECASE)
-        if seed_match:
-            info['seeders'] = int(seed_match.group(1))
-    
-    return info
+    config_json = json.dumps(config, separators=(',', ':'))
+    return base64.b64encode(config_json.encode()).decode()
 
 
-def _parse_torrentio_stream(stream: dict, content_type: str = 'movie') -> Optional[ProviderResult]:
-    """Parse a single Torrentio stream object into a ProviderResult."""
+# Cache the config token (rebuilt on first use)
+_comet_config_cache = None
+
+
+def _get_comet_config() -> str:
+    """Get or build the Comet config token."""
+    global _comet_config_cache
+    if _comet_config_cache is None:
+        _comet_config_cache = _build_comet_config()
+    return _comet_config_cache
+
+
+def _parse_comet_stream(stream: dict, content_type: str = 'movie') -> Optional[ProviderResult]:
+    """Parse a single Comet stream object into a ProviderResult.
+    
+    Comet returns standard Stremio stream objects with:
+    - name: "[RD⚡] Comet 2160p"
+    - description: "📄 filename\n📹 video info | 🔊 audio info\n⭐ quality | 🏷️ tag\n👤 seeders 💾 size 🔎 tracker\n🇬🇧"
+    - url: direct Real-Debrid download link
+    """
     try:
-        raw_title = stream.get('title', '') or stream.get('name', '')
+        name = stream.get('name', '') or ''
+        description = stream.get('description', '') or ''
+        direct_url = stream.get('url', '')
         info_hash = stream.get('infoHash', '')
         file_idx = stream.get('fileIdx')
         behavior_hints = stream.get('behaviorHints', {})
         
-        parsed = _parse_torrentio_title(raw_title)
+        # Parse the description for metadata
+        lines = description.split('\n')
         
-        # Build filename from the title or behaviorHints
-        file_name = behavior_hints.get('filename', '') or parsed['title']
+        # Extract filename from first line (after 📄 emoji)
+        file_name = ''
+        if lines:
+            first_line = lines[0].strip()
+            # Remove leading emoji/icon
+            file_name = re.sub(r'^[📄📹🔊⭐🏷👤💾🔎\s]+', '', first_line).strip()
+        
+        # Extract size from description
+        size = 0
+        size_match = re.search(r'💾\s*(\d+\.?\d*)\s*(GB|MB|TB)', description, re.IGNORECASE)
+        if size_match:
+            size_val = float(size_match.group(1))
+            unit = size_match.group(2).upper()
+            if unit == 'TB':
+                size = int(size_val * 1024 ** 4)
+            elif unit == 'GB':
+                size = int(size_val * 1024 ** 3)
+            elif unit == 'MB':
+                size = int(size_val * 1024 ** 2)
+        
+        # Extract seeders
+        seeders = 0
+        seed_match = re.search(r'👤\s*(\d+)', description)
+        if seed_match:
+            seeders = int(seed_match.group(1))
+        
+        # Extract source/tracker
+        source = 'Comet'
+        tracker_match = re.search(r'🔎\s*(\S+)', description)
+        if tracker_match:
+            source = tracker_match.group(1).strip()
+        
+        # Use the full description + filename as the title for filtering
+        full_title = f'{file_name} {description}'
         
         return ProviderResult(
-            title=parsed['title'] or raw_title,
+            title=full_title,
             info_hash=info_hash,
-            size=parsed['size'],
-            seeders=parsed['seeders'],
-            source=parsed['source'] or 'Torrentio',
+            size=size,
+            seeders=seeders,
+            source=source,
             file_name=file_name,
             content_type=content_type,
             file_idx=file_idx,
+            direct_url=direct_url,
         )
     except Exception as e:
-        logger.warning(f'Failed to parse Torrentio stream: {e}')
+        logger.warning(f'Failed to parse Comet stream: {e}')
         return None
 
 
-async def search_torrentio(imdb_id: str, content_type: str = 'movie',
-                            season: int = None, episode: int = None) -> List[ProviderResult]:
-    """Search Torrentio for streams by IMDb ID.
+async def search_comet(imdb_id: str, content_type: str = 'movie',
+                       season: int = None, episode: int = None) -> List[ProviderResult]:
+    """Search Comet for streams by IMDb ID.
+    
+    Comet already integrates with Real-Debrid and returns direct download URLs.
     
     Args:
         imdb_id: IMDb ID (e.g., 'tt15239678')
@@ -114,27 +175,28 @@ async def search_torrentio(imdb_id: str, content_type: str = 'movie',
         episode: Episode number (for series)
     
     Returns:
-        List of ProviderResult objects
+        List of ProviderResult objects with direct_url populated
     """
     results = []
+    config = _get_comet_config()
     
     if content_type == 'series' and season is not None and episode is not None:
-        url = f'{TORRENTIO_BASE}/stream/series/{imdb_id}:{season}:{episode}.json'
+        url = f'{COMET_BASE}/{config}/stream/series/{imdb_id}:{season}:{episode}.json'
     else:
-        url = f'{TORRENTIO_BASE}/stream/movie/{imdb_id}.json'
+        url = f'{COMET_BASE}/{config}/stream/movie/{imdb_id}.json'
     
     try:
-        async with httpx.AsyncClient(timeout=TORRENTIO_TIMEOUT) as client:
-            logger.info(f'Fetching Torrentio: {url}')
+        async with httpx.AsyncClient(timeout=COMET_TIMEOUT) as client:
+            logger.info(f'Fetching Comet streams for {imdb_id}')
             resp = await client.get(url)
             resp.raise_for_status()
             data = resp.json()
         
         streams = data.get('streams', [])
-        logger.info(f'Torrentio returned {len(streams)} streams for {imdb_id}')
+        logger.info(f'Comet returned {len(streams)} streams for {imdb_id}')
         
         for stream in streams:
-            result = _parse_torrentio_stream(stream, content_type)
+            result = _parse_comet_stream(stream, content_type)
             if result:
                 if content_type == 'series':
                     result.season = season
@@ -142,11 +204,11 @@ async def search_torrentio(imdb_id: str, content_type: str = 'movie',
                 results.append(result)
     
     except httpx.TimeoutException:
-        logger.error(f'Torrentio request timed out for {imdb_id}')
+        logger.error(f'Comet request timed out for {imdb_id}')
     except httpx.HTTPStatusError as e:
-        logger.error(f'Torrentio HTTP error for {imdb_id}: {e.response.status_code}')
+        logger.error(f'Comet HTTP error for {imdb_id}: {e.response.status_code}')
     except Exception as e:
-        logger.error(f'Torrentio error for {imdb_id}: {type(e).__name__}: {e}')
+        logger.error(f'Comet error for {imdb_id}: {type(e).__name__}: {e}')
     
     return results
 
@@ -201,11 +263,11 @@ async def search_all_providers(imdb_id: str, content_type: str = 'movie',
     """Search all configured providers and return combined results."""
     all_results = []
     
-    # Torrentio (real provider)
+    # Comet (real provider - replaces Torrentio)
     try:
-        torrentio_results = await search_torrentio(imdb_id, content_type, season, episode)
-        all_results.extend(torrentio_results)
+        comet_results = await search_comet(imdb_id, content_type, season, episode)
+        all_results.extend(comet_results)
     except Exception as e:
-        logger.error(f'Provider Torrentio failed: {type(e).__name__}')
+        logger.error(f'Provider Comet failed: {type(e).__name__}')
     
     return all_results

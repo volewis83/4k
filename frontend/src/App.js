@@ -661,23 +661,23 @@ function App() {
                           </Badge>
                         </div>
 
-                        {/* Torrentio */}
-                        <div data-testid="status-torrentio" className="flex items-start justify-between p-3 rounded-lg bg-black/30 border border-white/5">
+                        {/* Comet */}
+                        <div data-testid="status-comet" className="flex items-start justify-between p-3 rounded-lg bg-black/30 border border-white/5">
                           <div className="flex items-center gap-3">
                             <HardDrive className="w-4 h-4 text-[var(--gold)] flex-shrink-0 mt-0.5" />
                             <div>
-                              <p className="text-sm font-medium">Torrentio</p>
+                              <p className="text-sm font-medium">Comet</p>
                               <p className="text-xs text-muted-foreground mt-0.5">
-                                {health.services.torrentio?.details || 'No details'}
+                                {health.services.comet?.details || 'No details'}
                               </p>
                             </div>
                           </div>
                           <Badge
                             variant="outline"
-                            className={`${getStatusBadge(health.services.torrentio?.status)} text-xs border flex-shrink-0`}
+                            className={`${getStatusBadge(health.services.comet?.status)} text-xs border flex-shrink-0`}
                           >
-                            <span className={`w-1.5 h-1.5 rounded-full ${getStatusDot(health.services.torrentio?.status)} mr-1.5`} />
-                            {health.services.torrentio?.status || 'unknown'}
+                            <span className={`w-1.5 h-1.5 rounded-full ${getStatusDot(health.services.comet?.status)} mr-1.5`} />
+                            {health.services.comet?.status || 'unknown'}
                           </Badge>
                         </div>
 
