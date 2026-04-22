@@ -278,7 +278,7 @@ async def health_check():
     )
 
 
-@api_router.get('/configure', response_class=HTMLResponse)
+@api_router.get('/configure')
 async def configure_page():
     """Simple HTML configure page for Stremio."""
     html = """

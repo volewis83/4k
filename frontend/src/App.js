@@ -99,14 +99,28 @@ function App() {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(MANIFEST_URL);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(MANIFEST_URL);
+      } else {
+        // Fallback for environments without clipboard API
+        const textArea = document.createElement('textarea');
+        textArea.value = MANIFEST_URL;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
       setCopied(true);
       toast.success('Manifest URL copied to clipboard!', {
         description: 'Paste it in Stremio → Add-ons → Addon Repository URL',
       });
       setTimeout(() => setCopied(false), 3000);
     } catch (err) {
-      toast.error('Failed to copy URL');
+      // Even if copy fails, show the URL for manual selection
+      toast.error('Could not copy automatically. Please select and copy the URL manually.');
     }
   };
 
