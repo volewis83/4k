@@ -328,7 +328,7 @@ async def get_stats():
     try:
         total_requests = await db.request_logs.count_documents({})
         recent = await db.request_logs.find(
-            {}, {'_id': 0}
+            {}, {'_id': 0, 'timestamp': 1, 'path': 1, 'status': 1, 'type': 1, 'imdb_id': 1}
         ).sort('timestamp', -1).limit(10).to_list(10)
         
         return JSONResponse(
