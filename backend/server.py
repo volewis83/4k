@@ -44,15 +44,67 @@ MANIFEST = {
     'version': '1.0.0',
     'name': 'Atmos 4K Only',
     'description': 'Stremio add-on that returns only 4K Dolby Atmos movie and TV streams through Real-Debrid',
-    'resources': ['stream'],
+    'logo': 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=256&h=256&fit=crop&crop=center',
+    'background': 'https://images.pexels.com/photos/7991127/pexels-photo-7991127.jpeg?auto=compress&cs=tinysrgb&w=1280',
+    'resources': ['catalog', 'stream'],
     'types': ['movie', 'series'],
     'idPrefixes': ['tt'],
-    'catalogs': [],
+    'catalogs': [
+        {
+            'type': 'movie',
+            'id': 'atmos4k-movies',
+            'name': '4K Atmos Movies',
+        },
+        {
+            'type': 'series',
+            'id': 'atmos4k-series',
+            'name': '4K Atmos Series',
+        },
+    ],
     'behaviorHints': {
         'configurable': False,
         'configurationRequired': False,
     },
 }
+
+# ============ CURATED 4K ATMOS CATALOG ============
+# Popular movies and series known to have 4K Dolby Atmos releases
+
+CATALOG_MOVIES = [
+    {'id': 'tt15239678', 'type': 'movie', 'name': 'Dune: Part Two', 'poster': 'https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY05Nez7S.jpg', 'description': '2024 • 4K Dolby Atmos • Sci-Fi/Adventure', 'releaseInfo': '2024', 'imdbRating': '8.5'},
+    {'id': 'tt1517268', 'type': 'movie', 'name': 'Barbie', 'poster': 'https://image.tmdb.org/t/p/w500/iuFNMS8U5cb6xfzi51Dbkovj7vM.jpg', 'description': '2023 • 4K Dolby Atmos • Comedy/Fantasy', 'releaseInfo': '2023', 'imdbRating': '6.8'},
+    {'id': 'tt15398776', 'type': 'movie', 'name': 'Oppenheimer', 'poster': 'https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg', 'description': '2023 • 4K Dolby Atmos • Drama/History', 'releaseInfo': '2023', 'imdbRating': '8.3'},
+    {'id': 'tt6263850', 'type': 'movie', 'name': 'Gladiator II', 'poster': 'https://image.tmdb.org/t/p/w500/2cxhvwyEwRlysAmRH4iodkvo0z5.jpg', 'description': '2024 • 4K Dolby Atmos • Action/Drama', 'releaseInfo': '2024', 'imdbRating': '6.7'},
+    {'id': 'tt1745960', 'type': 'movie', 'name': 'Top Gun: Maverick', 'poster': 'https://image.tmdb.org/t/p/w500/62HCnUTziyWcpDaBO2i1DG3ULjq.jpg', 'description': '2022 • 4K Dolby Atmos • Action/Drama', 'releaseInfo': '2022', 'imdbRating': '8.2'},
+    {'id': 'tt1630029', 'type': 'movie', 'name': 'Avatar: The Way of Water', 'poster': 'https://image.tmdb.org/t/p/w500/t6HIqrRAclMCA60NsSmeqe9RmNV.jpg', 'description': '2022 • 4K Dolby Atmos • Sci-Fi/Adventure', 'releaseInfo': '2022', 'imdbRating': '7.5'},
+    {'id': 'tt6718170', 'type': 'movie', 'name': 'The Super Mario Bros. Movie', 'poster': 'https://image.tmdb.org/t/p/w500/qNBAXBIQlnOThrVvA6mA2B5ggV6.jpg', 'description': '2023 • 4K Dolby Atmos • Animation/Adventure', 'releaseInfo': '2023', 'imdbRating': '7.0'},
+    {'id': 'tt9362722', 'type': 'movie', 'name': 'Spider-Man: Across the Spider-Verse', 'poster': 'https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg', 'description': '2023 • 4K Dolby Atmos • Animation/Action', 'releaseInfo': '2023', 'imdbRating': '8.6'},
+    {'id': 'tt10366206', 'type': 'movie', 'name': 'John Wick: Chapter 4', 'poster': 'https://image.tmdb.org/t/p/w500/vZloFAK7NmvMGKE7LsyaFJp0L1c.jpg', 'description': '2023 • 4K Dolby Atmos • Action/Thriller', 'releaseInfo': '2023', 'imdbRating': '7.7'},
+    {'id': 'tt11389872', 'type': 'movie', 'name': 'The Batman', 'poster': 'https://image.tmdb.org/t/p/w500/74xTEgt7R36Fpooo50r9T25onhq.jpg', 'description': '2022 • 4K Dolby Atmos • Action/Crime', 'releaseInfo': '2022', 'imdbRating': '7.8'},
+    {'id': 'tt4154796', 'type': 'movie', 'name': 'Avengers: Endgame', 'poster': 'https://image.tmdb.org/t/p/w500/or06FN3Dka5tukK1e9sl16pB3iy.jpg', 'description': '2019 • 4K Dolby Atmos • Action/Sci-Fi', 'releaseInfo': '2019', 'imdbRating': '8.4'},
+    {'id': 'tt6791350', 'type': 'movie', 'name': 'Guardians of the Galaxy Vol. 3', 'poster': 'https://image.tmdb.org/t/p/w500/r2J02Z2OpNTctfOSN1Ydgii51I3.jpg', 'description': '2023 • 4K Dolby Atmos • Action/Adventure', 'releaseInfo': '2023', 'imdbRating': '7.9'},
+    {'id': 'tt13623148', 'type': 'movie', 'name': 'The Menu', 'poster': 'https://image.tmdb.org/t/p/w500/v31MsWhF9WFh7Qooq6xSBbkJhyY.jpg', 'description': '2022 • 4K Dolby Atmos • Horror/Comedy', 'releaseInfo': '2022', 'imdbRating': '7.2'},
+    {'id': 'tt14998742', 'type': 'movie', 'name': 'Challengers', 'poster': 'https://image.tmdb.org/t/p/w500/H6vke7zGiuLsz4v4RPjRgcbqKFE.jpg', 'description': '2024 • 4K Dolby Atmos • Drama/Sport', 'releaseInfo': '2024', 'imdbRating': '7.5'},
+    {'id': 'tt5433140', 'type': 'movie', 'name': 'Fast X', 'poster': 'https://image.tmdb.org/t/p/w500/fiVW06jE7z9YnO4trhaMEdclSiC.jpg', 'description': '2023 • 4K Dolby Atmos • Action/Adventure', 'releaseInfo': '2023', 'imdbRating': '5.8'},
+    {'id': 'tt9603212', 'type': 'movie', 'name': 'Mission: Impossible - Dead Reckoning', 'poster': 'https://image.tmdb.org/t/p/w500/NNxYkU70HPurnNCSiCjYAmacwm.jpg', 'description': '2023 • 4K Dolby Atmos • Action/Thriller', 'releaseInfo': '2023', 'imdbRating': '7.7'},
+    {'id': 'tt11564570', 'type': 'movie', 'name': 'Knives Out: Glass Onion', 'poster': 'https://image.tmdb.org/t/p/w500/vDGr1YdrlfbU9wxTOdpf3zChmv9.jpg', 'description': '2022 • 4K Dolby Atmos • Mystery/Comedy', 'releaseInfo': '2022', 'imdbRating': '7.1'},
+    {'id': 'tt4154756', 'type': 'movie', 'name': 'Avengers: Infinity War', 'poster': 'https://image.tmdb.org/t/p/w500/7WsyChQLEftFiDhRkZRiTXEFXQ6.jpg', 'description': '2018 • 4K Dolby Atmos • Action/Sci-Fi', 'releaseInfo': '2018', 'imdbRating': '8.4'},
+    {'id': 'tt1160419', 'type': 'movie', 'name': 'Dune', 'poster': 'https://image.tmdb.org/t/p/w500/d5NXSklXo0qyIYkgV94XAgMIckC.jpg', 'description': '2021 • 4K Dolby Atmos • Sci-Fi/Adventure', 'releaseInfo': '2021', 'imdbRating': '8.0'},
+    {'id': 'tt1392190', 'type': 'movie', 'name': 'Mad Max: Fury Road', 'poster': 'https://image.tmdb.org/t/p/w500/hA2ple9q4qnwxp3hKVNhroipsir.jpg', 'description': '2015 • 4K Dolby Atmos • Action/Sci-Fi', 'releaseInfo': '2015', 'imdbRating': '8.1'},
+]
+
+CATALOG_SERIES = [
+    {'id': 'tt0944947', 'type': 'series', 'name': 'Game of Thrones', 'poster': 'https://image.tmdb.org/t/p/w500/1XS1oqL89opfnbLl8WnZY1O1uJx.jpg', 'description': '2011-2019 • 4K Dolby Atmos • Fantasy/Drama', 'releaseInfo': '2011-2019', 'imdbRating': '9.2'},
+    {'id': 'tt11198330', 'type': 'series', 'name': 'House of the Dragon', 'poster': 'https://image.tmdb.org/t/p/w500/z2yahl2uefxDCl0nogcRBstwruJ.jpg', 'description': '2022- • 4K Dolby Atmos • Fantasy/Drama', 'releaseInfo': '2022-', 'imdbRating': '8.4'},
+    {'id': 'tt7631058', 'type': 'series', 'name': 'The Rings of Power', 'poster': 'https://image.tmdb.org/t/p/w500/mYLOqiStMxDK3fYZFirgrMFTanuB.jpg', 'description': '2022- • 4K Dolby Atmos • Fantasy/Adventure', 'releaseInfo': '2022-', 'imdbRating': '6.9'},
+    {'id': 'tt13406094', 'type': 'series', 'name': 'The Last of Us', 'poster': 'https://image.tmdb.org/t/p/w500/uKvVjHNqB5VmOrdxqAt2F7J78ED.jpg', 'description': '2023- • 4K Dolby Atmos • Drama/Horror', 'releaseInfo': '2023-', 'imdbRating': '8.8'},
+    {'id': 'tt2861424', 'type': 'series', 'name': 'Rick and Morty', 'poster': 'https://image.tmdb.org/t/p/w500/gdIrmf2DdY5mgN6ycVP0XlzKzbE.jpg', 'description': '2013- • 4K Dolby Atmos • Animation/Comedy', 'releaseInfo': '2013-', 'imdbRating': '9.1'},
+    {'id': 'tt1190634', 'type': 'series', 'name': 'The Boys', 'poster': 'https://image.tmdb.org/t/p/w500/2zmTngn1tYC1AvfnrFLhxeD82wo.jpg', 'description': '2019- • 4K Dolby Atmos • Action/Drama', 'releaseInfo': '2019-', 'imdbRating': '8.7'},
+    {'id': 'tt11280740', 'type': 'series', 'name': 'Severance', 'poster': 'https://image.tmdb.org/t/p/w500/lFf6LLrQjYFKnFbKRijMBiHyKH0.jpg', 'description': '2022- • 4K Dolby Atmos • Thriller/Sci-Fi', 'releaseInfo': '2022-', 'imdbRating': '8.7'},
+    {'id': 'tt2442560', 'type': 'series', 'name': 'Peaky Blinders', 'poster': 'https://image.tmdb.org/t/p/w500/vUUqzWa2LnHIVqkaKVlVGkVcZIW.jpg', 'description': '2013-2022 • 4K Dolby Atmos • Crime/Drama', 'releaseInfo': '2013-2022', 'imdbRating': '8.8'},
+    {'id': 'tt15384396', 'type': 'series', 'name': 'Shogun', 'poster': 'https://image.tmdb.org/t/p/w500/7O4iVfOMQmdCSxhOg1WnzG1AgmX.jpg', 'description': '2024 • 4K Dolby Atmos • Drama/History', 'releaseInfo': '2024', 'imdbRating': '8.7'},
+    {'id': 'tt2306299', 'type': 'series', 'name': 'Vikings', 'poster': 'https://image.tmdb.org/t/p/w500/bQLrHIRNEVE21G0fRR2RN15jMFp.jpg', 'description': '2013-2020 • 4K Dolby Atmos • Action/Drama', 'releaseInfo': '2013-2020', 'imdbRating': '8.5'},
+]
 
 # ============ STREMIO ROUTES ============
 
@@ -61,6 +113,51 @@ async def get_manifest():
     """Return the Stremio add-on manifest."""
     return JSONResponse(
         content=MANIFEST,
+        headers={
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': '*',
+            'Content-Type': 'application/json',
+        }
+    )
+
+
+# ============ STREMIO CATALOG ============
+
+@api_router.get('/catalog/{catalog_type}/{catalog_id}.json')
+async def get_catalog(catalog_type: str, catalog_id: str):
+    """Handle Stremio catalog requests - serves curated 4K Atmos content."""
+    logger.info(f'Catalog request: type={catalog_type}, id={catalog_id}')
+    
+    metas = []
+    
+    if catalog_type == 'movie' and catalog_id == 'atmos4k-movies':
+        metas = CATALOG_MOVIES
+    elif catalog_type == 'series' and catalog_id == 'atmos4k-series':
+        metas = CATALOG_SERIES
+    
+    return JSONResponse(
+        content={'metas': metas},
+        headers={
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': '*',
+            'Content-Type': 'application/json',
+        }
+    )
+
+@api_router.get('/catalog/{catalog_type}/{catalog_id}/skip={skip}.json')
+async def get_catalog_skip(catalog_type: str, catalog_id: str, skip: int = 0):
+    """Handle paginated Stremio catalog requests."""
+    logger.info(f'Catalog request (skip={skip}): type={catalog_type}, id={catalog_id}')
+    
+    metas = []
+    
+    if catalog_type == 'movie' and catalog_id == 'atmos4k-movies':
+        metas = CATALOG_MOVIES[skip:]
+    elif catalog_type == 'series' and catalog_id == 'atmos4k-series':
+        metas = CATALOG_SERIES[skip:]
+    
+    return JSONResponse(
+        content={'metas': metas},
         headers={
             'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Headers': '*',
