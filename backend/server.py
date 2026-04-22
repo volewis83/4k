@@ -1,15 +1,13 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, Request, Response
+from fastapi.responses import JSONResponse, HTMLResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
-
+from typing import List, Optional
+import asyncio
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -17,65 +15,13 @@ load_dotenv(ROOT_DIR / '.env')
 # MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db = client[os.environ.get('DB_NAME', 'atmos4k_db')]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Create the main app
+app = FastAPI(title='Atmos 4K Only - Stremio Add-on')
 
 # Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
-
-
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
-
-# Include the router in the main app
-app.include_router(api_router)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+api_router = APIRouter(prefix='/api')
 
 # Configure logging
 logging.basicConfig(
@@ -84,6 +30,364 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-@app.on_event("shutdown")
+# Import services
+from services.providers import search_all_providers, search_torrentio
+from services.realdebrid import check_token, resolve_magnet
+from services.cache import stream_cache
+from utils.filters import passes_quality_filter, score_release, get_quality_tags, format_size, has_atmos, is_4k
+from utils.parser import parse_stremio_id, extract_title_info, build_stream_title, parse_season_episode
+
+# ============ STREMIO MANIFEST ============
+
+MANIFEST = {
+    'id': 'com.emergent.atmos4k',
+    'version': '1.0.0',
+    'name': 'Atmos 4K Only',
+    'description': 'Stremio add-on that returns only 4K Dolby Atmos movie and TV streams through Real-Debrid',
+    'resources': ['stream'],
+    'types': ['movie', 'series'],
+    'idPrefixes': ['tt'],
+    'catalogs': [],
+    'behaviorHints': {
+        'configurable': False,
+        'configurationRequired': False,
+    },
+}
+
+# ============ STREMIO ROUTES ============
+
+@api_router.get('/manifest.json')
+async def get_manifest():
+    """Return the Stremio add-on manifest."""
+    return JSONResponse(
+        content=MANIFEST,
+        headers={
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': '*',
+            'Content-Type': 'application/json',
+        }
+    )
+
+
+@api_router.get('/stream/{stream_type}/{stream_id}.json')
+async def get_streams(stream_type: str, stream_id: str):
+    """Handle Stremio stream requests for movies and series."""
+    logger.info(f'Stream request: type={stream_type}, id={stream_id}')
+    
+    # Validate type
+    if stream_type not in ('movie', 'series'):
+        return JSONResponse(content={'streams': []}, headers={'Access-Control-Allow-Origin': '*'})
+    
+    # Check cache
+    cache_key = f'{stream_type}:{stream_id}'
+    cached = stream_cache.get(cache_key)
+    if cached:
+        logger.info(f'Cache hit for {cache_key}')
+        return JSONResponse(content={'streams': cached}, headers={'Access-Control-Allow-Origin': '*'})
+    
+    try:
+        # Parse the Stremio ID
+        parsed = parse_stremio_id(stream_id)
+        imdb_id = parsed['imdb_id']
+        season = parsed.get('season')
+        episode = parsed.get('episode')
+        
+        # Search providers
+        results = await search_all_providers(
+            imdb_id=imdb_id,
+            content_type=stream_type,
+            season=season,
+            episode=episode,
+        )
+        
+        logger.info(f'Provider returned {len(results)} results for {imdb_id}')
+        
+        # Filter for 4K + Atmos
+        filtered = []
+        for r in results:
+            # Check both title and filename
+            check_str = f'{r.title} {r.file_name}'
+            if passes_quality_filter(check_str):
+                filtered.append(r)
+        
+        logger.info(f'{len(filtered)}/{len(results)} passed 4K+Atmos filter')
+        
+        # Score and sort
+        scored = []
+        for r in filtered:
+            check_str = f'{r.title} {r.file_name}'
+            size_gb = r.size / (1024**3) if r.size > 0 else 0
+            s = score_release(check_str, size_gb=size_gb, seeders=r.seeders)
+            scored.append((s, r))
+        
+        scored.sort(key=lambda x: x[0], reverse=True)
+        
+        # Take top 5
+        top_results = scored[:5]
+        
+        # Build Stremio stream objects
+        streams = []
+        for score, r in top_results:
+            try:
+                # Extract title info for display
+                title_info = extract_title_info(f'{r.title} {r.file_name}')
+                stream_title = build_stream_title(title_info, r.source)
+                
+                # Build description
+                size_str = format_size(r.size) if r.size > 0 else 'Unknown size'
+                desc_parts = []
+                if r.source:
+                    desc_parts.append(r.source)
+                desc_parts.append(size_str)
+                if r.seeders > 0:
+                    desc_parts.append(f'{r.seeders} seeds')
+                tags = get_quality_tags(f'{r.title} {r.file_name}')
+                if tags:
+                    desc_parts.append(' | '.join(tags))
+                description = ' \u2022 '.join(desc_parts)
+                
+                # Try to resolve through Real-Debrid
+                download_url = None
+                if r.info_hash:
+                    try:
+                        download_url = await resolve_magnet(
+                            info_hash=r.info_hash,
+                            file_idx=r.file_idx,
+                            target_season=season,
+                            target_episode=episode,
+                        )
+                    except Exception as e:
+                        logger.warning(f'Real-Debrid resolution failed for {r.info_hash[:8]}: {e}')
+                
+                stream_obj = {
+                    'name': 'Atmos 4K',
+                    'title': stream_title,
+                    'description': description,
+                }
+                
+                if download_url:
+                    stream_obj['url'] = download_url
+                    stream_obj['behaviorHints'] = {
+                        'notWebReady': True,
+                    }
+                elif r.info_hash:
+                    # Fallback to info hash for Stremio to handle
+                    stream_obj['infoHash'] = r.info_hash
+                    if r.file_idx is not None:
+                        stream_obj['fileIdx'] = r.file_idx
+                
+                streams.append(stream_obj)
+                
+            except Exception as e:
+                logger.warning(f'Failed to build stream object: {e}')
+                continue
+        
+        logger.info(f'Returning {len(streams)} streams for {stream_id}')
+        
+        # Cache results
+        if streams:
+            stream_cache.set(cache_key, streams, ttl=300)
+        
+        return JSONResponse(
+            content={'streams': streams},
+            headers={'Access-Control-Allow-Origin': '*'}
+        )
+        
+    except Exception as e:
+        logger.error(f'Stream handler error: {type(e).__name__}: {e}')
+        return JSONResponse(
+            content={'streams': []},
+            headers={'Access-Control-Allow-Origin': '*'}
+        )
+
+
+# ============ HEALTH & STATUS ============
+
+@api_router.get('/health')
+async def health_check():
+    """Health check endpoint with service status."""
+    status = {
+        'status': 'healthy',
+        'services': {
+            'realdebrid': {'status': 'unknown', 'details': ''},
+            'torrentio': {'status': 'unknown', 'details': ''},
+        },
+        'addon': {
+            'name': MANIFEST['name'],
+            'version': MANIFEST['version'],
+            'id': MANIFEST['id'],
+        },
+        'cache': {
+            'entries': stream_cache.size,
+        },
+    }
+    
+    # Check Real-Debrid
+    try:
+        user = await check_token()
+        username = user.get('username', 'N/A')
+        premium = user.get('premium', 0)
+        expiration = user.get('expiration', 'N/A')
+        status['services']['realdebrid'] = {
+            'status': 'healthy' if premium > 0 else 'degraded',
+            'details': f'User: {username}, Premium until: {expiration}',
+            'username': username,
+            'premium': premium > 0,
+            'expiration': expiration,
+        }
+    except Exception as e:
+        status['services']['realdebrid'] = {
+            'status': 'down',
+            'details': f'Error: {type(e).__name__}',
+        }
+        status['status'] = 'degraded'
+    
+    # Check Torrentio (simple connectivity test)
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=10) as http_client:
+            resp = await http_client.get('https://torrentio.strem.fun/manifest.json')
+            if resp.status_code == 200:
+                status['services']['torrentio'] = {
+                    'status': 'healthy',
+                    'details': 'Accessible',
+                }
+            else:
+                status['services']['torrentio'] = {
+                    'status': 'degraded',
+                    'details': f'HTTP {resp.status_code} (may be Cloudflare protected)',
+                }
+    except Exception as e:
+        status['services']['torrentio'] = {
+            'status': 'degraded',
+            'details': f'Connectivity issue: {type(e).__name__}',
+        }
+    
+    # Overall status
+    service_statuses = [s['status'] for s in status['services'].values()]
+    if 'down' in service_statuses:
+        status['status'] = 'degraded'
+    elif all(s == 'healthy' for s in service_statuses):
+        status['status'] = 'healthy'
+    else:
+        status['status'] = 'degraded'
+    
+    return JSONResponse(
+        content=status,
+        headers={'Access-Control-Allow-Origin': '*'}
+    )
+
+
+@api_router.get('/configure', response_class=HTMLResponse)
+async def configure_page():
+    """Simple HTML configure page for Stremio."""
+    html = """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Atmos 4K Only - Configure</title>
+        <style>
+            body { font-family: -apple-system, system-ui, sans-serif; background: #0a0b0e; color: #f5f0e8; padding: 2rem; max-width: 600px; margin: 0 auto; }
+            h1 { color: #F5C451; }
+            .env-var { background: #1a1b1e; padding: 0.5rem 1rem; border-radius: 0.5rem; margin: 0.5rem 0; border: 1px solid rgba(255,255,255,0.1); }
+            .var-name { color: #F5C451; font-family: monospace; }
+            .required { color: #ef4444; font-size: 0.75rem; }
+            .optional { color: #6b7280; font-size: 0.75rem; }
+        </style>
+    </head>
+    <body>
+        <h1>Atmos 4K Only</h1>
+        <p>Stremio add-on that returns only 4K Dolby Atmos streams through Real-Debrid.</p>
+        <h2>Required Environment Variables</h2>
+        <div class="env-var">
+            <span class="var-name">REAL_DEBRID_TOKEN</span> <span class="required">required</span>
+            <p>Your Real-Debrid API token from <a href="https://real-debrid.com/apitoken" style="color:#F5C451">real-debrid.com/apitoken</a></p>
+        </div>
+        <div class="env-var">
+            <span class="var-name">MONGO_URL</span> <span class="optional">optional</span>
+            <p>MongoDB connection string for caching.</p>
+        </div>
+        <h2>Optional Variables</h2>
+        <div class="env-var">
+            <span class="var-name">PORT</span> <span class="optional">optional</span>
+            <p>Server port (default: 8001)</p>
+        </div>
+        <div class="env-var">
+            <span class="var-name">NODE_ENV</span> <span class="optional">optional</span>
+            <p>Environment mode (development/production)</p>
+        </div>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html)
+
+
+@api_router.get('/stats')
+async def get_stats():
+    """Get add-on usage statistics."""
+    try:
+        total_requests = await db.request_logs.count_documents({})
+        recent = await db.request_logs.find(
+            {}, {'_id': 0}
+        ).sort('timestamp', -1).limit(10).to_list(10)
+        
+        return JSONResponse(
+            content={
+                'total_requests': total_requests,
+                'recent_requests': recent,
+                'cache_entries': stream_cache.size,
+            },
+            headers={'Access-Control-Allow-Origin': '*'}
+        )
+    except Exception:
+        return JSONResponse(
+            content={'total_requests': 0, 'recent_requests': [], 'cache_entries': stream_cache.size},
+            headers={'Access-Control-Allow-Origin': '*'}
+        )
+
+
+# ============ ROOT / CATCH-ALL ============
+
+@api_router.get('/')
+async def api_root():
+    return JSONResponse(
+        content={
+            'addon': MANIFEST['name'],
+            'version': MANIFEST['version'],
+            'manifest': '/api/manifest.json',
+            'health': '/api/health',
+        },
+        headers={'Access-Control-Allow-Origin': '*'}
+    )
+
+
+# Include the router
+app.include_router(api_router)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=['*'],
+    allow_methods=['*'],
+    allow_headers=['*'],
+)
+
+
+# Request logging middleware
+@app.middleware('http')
+async def log_requests(request: Request, call_next):
+    response = await call_next(request)
+    # Add CORS headers to all responses
+    response.headers['Access-Control-Allow-Origin'] = '*'
+    response.headers['Access-Control-Allow-Headers'] = '*'
+    return response
+
+
+@app.on_event('shutdown')
 async def shutdown_db_client():
     client.close()
+
+
+logger.info(f'Atmos 4K Only add-on v{MANIFEST["version"]} starting...')
+logger.info(f'Manifest URL: /api/manifest.json')
